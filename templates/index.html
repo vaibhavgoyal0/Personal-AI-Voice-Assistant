@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vaibhav's AI Voice Assistant</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: white;
+        }
+        
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .status {
+            text-align: center;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 10px;
+            font-weight: bold;
+        }
+        
+        .status.ready { background-color: rgba(76, 175, 80, 0.3); }
+        .status.recording { background-color: rgba(244, 67, 54, 0.3); }
+        .status.processing { background-color: rgba(255, 193, 7, 0.3); }
+        .status.error { background-color: rgba(244, 67, 54, 0.5); }
+        
+        .controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            margin: 30px 0;
+        }
+        
+        .record-btn {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: none;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            color: white;
+        }
+        
+        .record-btn.ready {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+        }
+        
+        .record-btn.recording {
+            background: linear-gradient(45deg, #f44336, #da190b);
+            animation: pulse 1s infinite;
+        }
+        
+        .record-btn.disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        
+        .conversation {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 30px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .message {
+            margin: 15px 0;
+            padding: 10px 15px;
+            border-radius: 10px;
+            max-width: 80%;
+        }
+        
+        .message.user {
+            background: rgba(33, 150, 243, 0.3);
+            margin-left: auto;
+            text-align: right;
+        }
+        
+        .message.assistant {
+            background: rgba(76, 175, 80, 0.3);
+        }
+        
+        .message .replay-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 5px;
+            font-size: 0.9em;
+            color: white;
+        }
+        
+        .message .replay-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        
+        .timestamp {
+            font-size: 0.8em;
+            opacity: 0.7;
+            margin-top: 5px;
+        }
+        
+        .language-selector {
+            margin: 20px 0;
+            text-align: center;
+        }
+        
+        .language-selector select {
+            padding: 10px;
+            border-radius: 5px;
+            border: none;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            font-size: 1em;
+        }
+        
+        .language-selector option {
+            background: #333;
+            color: white;
+        }
+        
+        .audio-player {
+            margin: 10px 0;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Vaibhav's AI Assistant</h1>
+        
+        <div id="status" class="status ready">Ready to start conversation (Speaks English & Hindi)</div>
+        
+        <div class="controls">
+            <button id="recordBtn" class="record-btn ready">
+                🎤<br>Click to Speak
+            </button>
+            <div id="timer" style="display: none;">Recording: <span id="timeCount">0</span>s</div>
+        </div>
+        
+        <div id="conversation" class="conversation" style="display: none;">
+            <h3>Conversation History:</h3>
+            <div id="messages"></div>
+        </div>
+    </div>
+
+    <script>
+        class VoiceAssistant {
+            constructor() {
+                this.sessionId = null;
+                this.mediaRecorder = null;
+                this.audioChunks = [];
+                this.isRecording = false;
+                this.recordingTimer = null;
+                this.recordingSeconds = 0;
+                this.audioResponses = {};  // Store audio URLs by message index
+                
+                this.initializeElements();
+                this.startSession();
+            }
+            
+            initializeElements() {
+                this.statusDiv = document.getElementById('status');
+                this.recordBtn = document.getElementById('recordBtn');
+                this.timerDiv = document.getElementById('timer');
+                this.timeCount = document.getElementById('timeCount');
+                this.conversationDiv = document.getElementById('conversation');
+                this.messagesDiv = document.getElementById('messages');
+                
+                this.recordBtn.addEventListener('click', () => this.toggleRecording());
+            }
+            
+            async startSession() {
+                try {
+                    const response = await fetch('/start-session', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'}
+                    });
+                    
+                    const data = await response.json();
+                    this.sessionId = data.session_id;
+                    this.updateStatus('ready', 'Session started! Click to speak');
+                    
+                    // Show welcome message
+                    this.addMessage('assistant', data.welcome_message);
+                    
+                } catch (error) {
+                    this.updateStatus('error', 'Failed to start session');
+                    console.error('Session start error:', error);
+                }
+            }
+            
+            async toggleRecording() {
+                if (this.isRecording) {
+                    this.stopRecording();
+                } else {
+                    await this.startRecording();
+                }
+            }
+            
+            async startRecording() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        audio: {
+                            sampleRate: 16000,
+                            channelCount: 1,
+                            volume: 1.0
+                        } 
+                    });
+                    
+                    this.mediaRecorder = new MediaRecorder(stream, {
+                        mimeType: 'audio/webm'
+                    });
+                    
+                    this.audioChunks = [];
+                    this.mediaRecorder.ondataavailable = (event) => {
+                        this.audioChunks.push(event.data);
+                    };
+                    
+                    this.mediaRecorder.onstop = () => {
+                        this.processRecording();
+                    };
+                    
+                    this.mediaRecorder.start();
+                    this.isRecording = true;
+                    this.recordingSeconds = 0;
+                    
+                    this.updateStatus('recording', 'Recording... Click to stop');
+                    this.updateRecordButton('recording', '🔴<br>Recording...');
+                    this.startTimer();
+                    
+                } catch (error) {
+                    this.updateStatus('error', 'Microphone access denied');
+                    console.error('Recording start error:', error);
+                }
+            }
+            
+            stopRecording() {
+                if (this.mediaRecorder && this.isRecording) {
+                    this.mediaRecorder.stop();
+                    this.mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                    this.isRecording = false;
+                    
+                    this.updateStatus('processing', 'Processing your speech...');
+                    this.updateRecordButton('disabled', '⏳<br>Processing...');
+                    this.stopTimer();
+                }
+            }
+            
+            async processRecording() {
+                try {
+                    const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
+                    const formData = new FormData();
+                    formData.append('audio', audioBlob, 'recording.webm');
+                    formData.append('session_id', this.sessionId);
+                    // Language will be auto-detected by AI
+                    
+                    const response = await fetch('/process-audio', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (response.ok) {
+                        // Add user message
+                        this.addMessage('user', data.transcription);
+                        
+                        // Add AI response with audio
+                        const messageIndex = this.addMessage('assistant', data.ai_response, data.audio_url);
+                        
+                        // Play the audio response
+                        if (data.audio_url) {
+                            this.audioResponses[messageIndex] = data.audio_url;
+                            await this.playAudioResponse(data.audio_url);
+                        }
+                        
+                        this.updateStatus('ready', 'Ready for next question');
+                        this.updateRecordButton('ready', '🎤<br>Click to Speak');
+                        
+                    } else {
+                        throw new Error(data.error || 'Processing failed');
+                    }
+                    
+                } catch (error) {
+                    this.updateStatus('error', 'Processing failed: ' + error.message);
+                    this.updateRecordButton('ready', '🎤<br>Click to Speak');
+                    console.error('Processing error:', error);
+                }
+            }
+            
+            async playAudioResponse(audioUrl) {
+                return new Promise((resolve, reject) => {
+                    const audio = new Audio(audioUrl);
+                    
+                    audio.onended = () => {
+                        console.log('Audio playback completed');
+                        resolve();
+                    };
+                    
+                    audio.onerror = (error) => {
+                        console.error('Audio playback error:', error);
+                        reject(error);
+                    };
+                    
+                    this.updateStatus('ready', 'Playing response...');
+                    audio.play().catch(err => {
+                        console.error('Failed to play audio:', err);
+                        reject(err);
+                    });
+                });
+            }
+            
+            startTimer() {
+                this.timerDiv.style.display = 'block';
+                this.recordingTimer = setInterval(() => {
+                    this.recordingSeconds++;
+                    this.timeCount.textContent = this.recordingSeconds;
+                    
+                    // Auto-stop after 30 seconds
+                    if (this.recordingSeconds >= 30) {
+                        this.stopRecording();
+                    }
+                }, 1000);
+            }
+            
+            stopTimer() {
+                this.timerDiv.style.display = 'none';
+                if (this.recordingTimer) {
+                    clearInterval(this.recordingTimer);
+                    this.recordingTimer = null;
+                }
+            }
+            
+            updateStatus(type, message) {
+                this.statusDiv.className = `status ${type}`;
+                this.statusDiv.textContent = message;
+            }
+            
+            updateRecordButton(state, text) {
+                this.recordBtn.className = `record-btn ${state}`;
+                this.recordBtn.innerHTML = text;
+            }
+            
+            addMessage(sender, text, audioUrl = null) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${sender}`;
+                
+                const timestamp = new Date().toLocaleTimeString();
+                const messageIndex = this.messagesDiv.children.length;
+                
+                let content = `<div>${text}</div>`;
+                
+                // Add replay button for assistant messages with audio
+                if (sender === 'assistant' && audioUrl) {
+                    content += `<button class="replay-btn" onclick="voiceAssistant.replayAudio(${messageIndex}, '${audioUrl}')">🔊 Replay</button>`;
+                }
+                
+                content += `<div class="timestamp">${timestamp}</div>`;
+                
+                messageDiv.innerHTML = content;
+                
+                this.messagesDiv.appendChild(messageDiv);
+                this.conversationDiv.style.display = 'block';
+                this.conversationDiv.scrollTop = this.conversationDiv.scrollHeight;
+                
+                return messageIndex;
+            }
+            
+            replayAudio(messageIndex, audioUrl) {
+                console.log('Replaying audio:', audioUrl);
+                this.updateStatus('ready', 'Replaying message...');
+                this.playAudioResponse(audioUrl);
+            }
+        }
+        
+        // Initialize when page loads
+        let voiceAssistant;
+        document.addEventListener('DOMContentLoaded', () => {
+            voiceAssistant = new VoiceAssistant();
+        });
+    </script>
+</body>
+</html>

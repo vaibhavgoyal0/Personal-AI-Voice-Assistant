@@ -1,0 +1,41 @@
+# Flask web framework
+flask==2.3.3
+
+# Twilio SDK for phone calls and webhooks
+twilio==8.5.0
+
+# ElevenLabs SDK for STT and TTS
+elevenlabs==0.2.24
+
+# Groq SDK for AI processing
+groq==0.4.1
+
+# HTTP requests library
+requests==2.31.0
+
+# Environment variables management
+python-dotenv==1.0.0
+
+# Configuration management
+python-decouple==3.8
+
+# PDF processing for CV
+PyPDF2==3.0.1
+
+# Markdown processing
+markdown==3.4.4
+
+# Production WSGI server
+gunicorn==21.2.0
+
+# Audio file processing
+pydub==0.25.1
+
+# JSON handling improvements
+simplejson==3.19.1
+
+# Date and time utilities
+python-dateutil==2.8.2
+
+# Logging enhancements
+colorlog==6.7.0
